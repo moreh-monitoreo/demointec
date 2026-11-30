@@ -73,6 +73,7 @@
             <th>Tipo</th>
             <th>Estatus</th>
             <th>Ubicación</th>
+            <th>Foto</th>
           </tr>
         </thead>
         <tbody>
@@ -96,6 +97,12 @@
                 class="btn btn-sm btn-outline-primary" title="Ver en mapa">
                 <i class="bi bi-geo-alt-fill"></i>
               </a>
+            </td>
+            <td>
+              <a *ngIf="att.photo_url; else noPhoto" [href]="att.photo_url" target="_blank" title="Ver foto">
+                <img [src]="att.photo_url" alt="Foto de asistencia" class="attendance-photo-thumb">
+              </a>
+              <ng-template #noPhoto><span class="text-muted">-</span></ng-template>
             </td>
           </tr>
         </tbody>

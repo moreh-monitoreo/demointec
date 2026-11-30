@@ -4,6 +4,8 @@ import autoTable from 'jspdf-autotable';
 import { Attendance } from '../../models/attendances';
 import { Employee } from '../../models/employees';
 import { EmployeesAdapterService } from '../../adapters/employees.adapter';
+import { AttendancesAdapterService } from '../../adapters/attendances.adapter';
+import { firstValueFrom } from 'rxjs';
 
 interface DayStats {
   date: string;
@@ -18,6 +20,7 @@ interface DayStats {
   exitTime: string;
   hasDelay: boolean;
   hasEarlyDeparture: boolean;
+  photoId: string;
 }
 
 interface WeekStats {
@@ -54,7 +57,48 @@ interface AttendanceStats {
 export class ReportAttendancesService {
   private logoBase64: string | null = null;
 
-  constructor(private employeesAdapterService: EmployeesAdapterService) { }
+  constructor(
+    private employeesAdapterService: EmployeesAdapterService,
+    private attendancesAdapterService: AttendancesAdapterService
+  ) { }
+
+  private async loadAttendancePhotos(attendances: Attendance[]): Promise<Map<string, string>> {
+    const photos = new Map<string, string>();
+    const withPhoto = attendances.filter(att => att.photo_path);
+
+    await Promise.all(withPhoto.map(async (att) => {
+      try {
+        const blob = await firstValueFrom(this.attendancesAdapterService.getPhoto(att.id_attendance));
+        photos.set(att.id_attendance, await this.blobToDataUrl(blob));
+      } catch (error) {
+        console.error(`No se pudo cargar la foto de la asistencia ${att.id_attendance}:`, error);
+      }
+    }));
+
+    return photos;
+  }
+
+  private blobToDataUrl(blob: Blob): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  private drawPhotoInCell(pdf: jsPDF, dataUrl: string, cell: { x: number; y: number; width: number; height: number }): void {
+    const padding = 1;
+    const properties = pdf.getImageProperties(dataUrl);
+    const maxWidth = cell.width - padding * 2;
+    const maxHeight = cell.height - padding * 2;
+    const scale = Math.min(maxWidth / properties.width, maxHeight / properties.height);
+    const width = properties.width * scale;
+    const height = properties.height * scale;
+    const format = dataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+
+    pdf.addImage(dataUrl, format, cell.x + (cell.width - width) / 2, cell.y + (cell.height - height) / 2, width, height);
+  }
 
   private async loadLogoBase64(): Promise<string> {
     if (this.logoBase64) return this.logoBase64;
@@ -211,6 +255,9 @@ export class ReportAttendancesService {
     let exitTime = '';
     let hasDelay = false;
     let hasEarlyDeparture = false;
+    const photoMark = attendances.find(att => att.type === 'Entrada' && att.photo_path)
+      || attendances.find(att => att.photo_path);
+    const photoId = photoMark?.id_attendance || '';
 
     if (attendances.length > 0) {
       // Ordenar por hora
@@ -273,7 +320,8 @@ export class ReportAttendancesService {
       entryTime,
       exitTime,
       hasDelay,
-      hasEarlyDeparture
+      hasEarlyDeparture,
+      photoId
     };
   }
 
@@ -296,6 +344,7 @@ export class ReportAttendancesService {
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
     const logoBase64 = await this.loadLogoBase64();
+    const attendancePhotos = await this.loadAttendancePhotos(attendances);
     const currentDate = new Date().toLocaleString('es-ES', {
       year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
     });
@@ -450,7 +499,7 @@ export class ReportAttendancesService {
       autoTable(pdf, {
         startY: currentY,
         margin: { top: 0, left: 15, right: 15, bottom: 5 }, // Reducido bottom de 10 a 5
-        head: [['Día', 'Horario', 'Registro', 'Total Extra/Falta']],
+        head: [['Día', 'Horario', 'Registro', 'Total Extra/Falta', 'Foto']],
         body: weekTableBody,
         theme: 'plain',
         headStyles: {
@@ -469,16 +518,31 @@ export class ReportAttendancesService {
           textColor: 0,
         },
         columnStyles: {
-          0: { cellWidth: 40 }, // Día - más pequeña
-          1: { cellWidth: 40 }, // Horario - más pequeña
-          2: { cellWidth: 60 }, // Registro - más pequeña
-          3: { cellWidth: 40 }  // Extra/Falta - más pequeña
+          0: { cellWidth: 38 },
+          1: { cellWidth: 34 },
+          2: { cellWidth: 48 },
+          3: { cellWidth: 34 },
+          4: { cellWidth: 26 }
         },
         styles: {
           lineWidth: 0.1,
           lineColor: [200, 200, 200],
           overflow: 'linebreak',
           cellWidth: 'wrap',
+        },
+        didParseCell: (data) => {
+          if (data.section !== 'body') return;
+          const day = weekStats.dailyStats[data.row.index];
+          if (day && attendancePhotos.has(day.photoId)) {
+            data.cell.styles.minCellHeight = 22;
+          }
+        },
+        didDrawCell: (data) => {
+          if (data.section !== 'body' || data.column.index !== 4) return;
+          const photo = attendancePhotos.get(weekStats.dailyStats[data.row.index]?.photoId || '');
+          if (photo) {
+            this.drawPhotoInCell(pdf, photo, data.cell);
+          }
         }
       });
 
@@ -603,7 +667,8 @@ export class ReportAttendancesService {
       this.formatDayName(day.date),
       '08:00 - 16:00',
       this.formatEntryExitTimes(day),
-      `${day.extraHours.toFixed(2)} / ${day.missingHours.toFixed(2)}`
+      `${day.extraHours.toFixed(2)} / ${day.missingHours.toFixed(2)}`,
+      ''
     ]);
   }
 

@@ -37,6 +37,12 @@ export class AttendanceEntity {
   @Column({ name: 'uuid', type: 'varchar', length: 255 })
   uuid!: string;
 
+  @Column({ name: 'photo_url', type: 'varchar', length: 500, default: '' })
+  photo_url!: string;
+
+  @Column({ name: 'photo_path', type: 'varchar', length: 255, default: '' })
+  photo_path!: string;
+
   @Column({ name: 'status', type: 'boolean', default: true })
   status!: boolean;
 

@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
@@ -23,6 +23,14 @@ export class AttendancesAdapterService {
 
   get(id: string): Observable<Attendance> {
     return this.http.get<Attendance>(this.myAppUrl + this.myApiUrl + id);
+  }
+
+  getPhoto(id: string): Observable<Blob> {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    return this.http.get(`${this.myAppUrl}${this.myApiUrl}${id}/foto`, {
+      headers: new HttpHeaders({ Authorization: `Bearer ${token || ''}` }),
+      responseType: 'blob'
+    });
   }
 
   syncToFirebase(): Observable<any> {

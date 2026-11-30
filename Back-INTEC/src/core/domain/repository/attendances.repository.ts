@@ -9,4 +9,10 @@ export interface AttendanceRepository<T> {
   remove(id: Id, query?: Query): Promise<T>;
   syncToFirebase(): Promise<{}>;
   getByUserAndDateRange(uuid: string, startDate: string, endDate: string): Promise<T[]>;
+  getPhoto(id: Id): Promise<AttendancePhoto>;
+}
+
+export interface AttendancePhoto {
+  content: Buffer;
+  contentType: string;
 }

@@ -1,9 +1,9 @@
 import { Query, Id } from "../../domain/repository/users.repository";
 import database from "../../../config/db";
 import { NotFound } from "http-errors";
-import { AttendanceRepository } from "../../domain/repository/attendances.repository";
+import { AttendancePhoto, AttendanceRepository } from "../../domain/repository/attendances.repository";
 import { AttendanceEntity } from "../entity/attendances.entity";
-import { db } from '../../../firebase/firebase.config';
+import { db, storage } from '../../../firebase/firebase.config';
 import { error } from "console";
 
 
@@ -64,6 +64,25 @@ export class AttendaceAdapterRepository implements AttendanceRepository<Attendan
       .getMany();
   }
 
+  async getPhoto(id: Id): Promise<AttendancePhoto> {
+    const attendance = await this.get(id);
+
+    if (!attendance.photo_path) {
+      throw new NotFound("La asistencia no tiene foto registrada");
+    }
+
+    const file = storage.file(attendance.photo_path);
+    const [exists] = await file.exists();
+
+    if (!exists) {
+      throw new NotFound("No se encontró la foto de la asistencia");
+    }
+
+    const [[content], [metadata]] = await Promise.all([file.download(), file.getMetadata()]);
+
+    return { content, contentType: metadata.contentType || 'image/jpeg' };
+  }
+
   async syncToFirebase(): Promise<{}> {
     const repository = database.getRepository(AttendanceEntity);
     const admin = require('firebase-admin');
@@ -90,12 +109,18 @@ export class AttendaceAdapterRepository implements AttendanceRepository<Attendan
               observation: item.observacion || '',
               type: item.tipo || '',
               uuid: item.uuid || '',
+              photo_url: item.foto || '',
+              photo_path: item.fotoPath || '',
               status: true,
             });
 
             await repository.save(entity);
 
-          } else {
+          } else if (!existing.photo_path && item.fotoPath) {
+            await repository.update(
+              { id_attendance: id },
+              { photo_url: item.foto || '', photo_path: item.fotoPath }
+            );
           }
         } catch (_) {
           console.error(error);

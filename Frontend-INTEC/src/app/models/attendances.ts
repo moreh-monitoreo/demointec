@@ -9,5 +9,7 @@ export interface Attendance {
   observation: string;
   type: string;
   uuid: string;
+  photo_url?: string;
+  photo_path?: string;
   status: boolean;
 } 

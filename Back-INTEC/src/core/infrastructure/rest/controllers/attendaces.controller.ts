@@ -57,6 +57,21 @@ export class AttendanceController {
   }
 
 
+  async getPhoto(req: Request, res: Response): Promise<void> {
+    try {
+      const { id } = req.params;
+      const photo = await this.attendanceRepository.getPhoto(id);
+      res.setHeader('Content-Type', photo.contentType);
+      res.status(200).send(photo.content);
+    } catch (error) {
+      console.error(error);
+      const status = (error as { status?: number })?.status;
+      res.status(typeof status === 'number' ? status : 500).json({
+        message: error instanceof Error ? error.message : 'Error al obtener la foto de la asistencia'
+      });
+    }
+  }
+
   async remove(req: Request, res: Response): Promise<void> {
     try {
       const { id } = req.params;

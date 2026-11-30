@@ -559,3 +559,11 @@ font-size: 17px;
     color: #ffc107;
     background-color: #fff3cd;
 }
+.attendance-photo-thumb {
+  width: 42px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid #dee2e6;
+  cursor: zoom-in;
+}
